@@ -29,6 +29,8 @@ services:
       PORT: 4000
       DATABASE_URL: postgres://${POSTGRES_USER:-alosra_user}:${POSTGRES_PASSWORD:-change_this_strong_password}@db:5432/${POSTGRES_DB:-tasks_alosra}
       ENFORCE_HTTPS: ${ENFORCE_HTTPS:-true}
+    volumes:
+      - ./database/seed.sql:/app/seed.sql:ro
     networks:
       - internal
 

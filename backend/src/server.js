@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
-import { ensureSchema, pool } from './db.js';
+import { ensureSchema, pool, runSeed } from './db.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 4000;
@@ -181,6 +181,7 @@ async function startServer() {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       await ensureSchema();
+      await runSeed();
       app.listen(PORT, () => {
         console.log(`Backend listening on port ${PORT}`);
       });
