@@ -4,10 +4,10 @@ VALUES (
   'u_dr_shameh',
   '{
     "id": "u_dr_shameh",
-    "name": "Dr.shameh",
+    "name": "Dr.sameh",
     "title": "مدير الصيدليات والإدارة",
-    "username": "Dr.shameh",
-    "password": "drsahmeh242",
+    "username": "Dr.sameh",
+    "password": "drsameh101",
     "role": "admin",
     "active": true
   }'::jsonb
