@@ -23,10 +23,9 @@ jobs:
             cd /opt/Taskat_Alosra
 
             echo "Pulling latest code..."
-            git fetch origin main
-            git reset --hard origin/main
+            git pull origin main
 
             echo "Rebuilding and restarting application containers..."
-            docker compose -f docker-compose.prod.yml up -d --build
+            docker compose up -d --build
 
             echo "Deployment completed!"
