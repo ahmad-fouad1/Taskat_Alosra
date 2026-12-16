@@ -1,0 +1,17 @@
+on_http_request:
+  - name: "Force HTTPS only"
+    expressions:
+      - "req.url.scheme == 'http'"
+    actions:
+      - type: "redirect"
+        config:
+          to: "https://${req.url.host}${req.url.path}${?req.url.query}"
+          status_code: 301
+
+on_http_response:
+  - name: "Enforce HSTS header"
+    actions:
+      - type: "add-headers"
+        config:
+          headers:
+            Strict-Transport-Security: "max-age=31536000; includeSubDomains; preload"

@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة متابعة المهام — صيدليات ومعامل د. سامح</title>
+
+  <!-- Google Fonts: Cairo & Tajawal -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'Tajawal', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            },
+            medblue: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              600: '#0284c7',
+              700: '#0369a1',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Global Loading Overlay -->
+  <div id="loading-overlay" class="fixed inset-0 z-50 bg-white/95 backdrop-blur-sm flex flex-col items-center justify-center gap-4">
+    <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-700 to-medblue-600 flex items-center justify-center shadow-lg animate-pulse">
+      <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    </div>
+    <div class="text-center">
+      <p class="text-lg font-bold text-slate-800">جاري الاتصال بقاعدة البيانات السحابية...</p>
+      <p class="text-sm text-slate-500 mt-1">لوحة متابعة المهام — صيدليات ومعامل د. سامح</p>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 left-5 z-[90] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-3"></div>
+
+  <!-- ==================== LOGIN SCREEN ==================== -->
+  <section id="login-screen" class="hidden min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-100 via-brand-50/40 to-medblue-50">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200/80 p-8">
+      <div class="text-center mb-8">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-brand-700 to-medblue-600 flex items-center justify-center shadow-md mb-4">
+          <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+          </svg>
+        </div>
+        <h1 class="text-2xl font-extrabold text-slate-800">لوحة متابعة المهام</h1>
+        <p class="text-sm font-medium text-brand-700 mt-1">صيدليات ومعامل د. سامح</p>
+      </div>
+
+      <form id="login-form" class="space-y-5" autocomplete="off">
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1.5">اسم المستخدم</label>
+          <input id="login-username" type="text" required placeholder="أدخل اسم المستخدم"
+            class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 outline-none text-slate-800 bg-slate-50/50 transition" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1.5">كلمة المرور</label>
+          <div class="relative">
+            <input id="login-password" type="password" required placeholder="أدخل كلمة المرور"
+              class="w-full px-4 py-3 pl-12 rounded-xl border border-slate-300 focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 outline-none text-slate-800 bg-slate-50/50 transition" />
+            <button type="button" id="toggle-login-pw" title="إظهار / إخفاء كلمة المرور"
+              class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-brand-700 p-1.5 rounded-lg transition">
+              👁️
+            </button>
+          </div>
+        </div>
+
+        <div id="login-error" class="hidden text-sm font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 text-center"></div>
+
+        <button type="submit"
+          class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-700 to-medblue-600 hover:from-brand-800 hover:to-medblue-700 text-white font-bold text-base shadow-md hover:shadow-lg transition">
+          تسجيل الدخول
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div id="app-shell" class="hidden flex-1 flex flex-col">
+
+    <!-- Top Alert Banners (Swipeable) -->
+    <div id="overdue-top-banner" class="hidden swipeable-alert bg-rose-600 text-white px-4 py-2.5 text-sm font-bold flex flex-wrap items-center justify-between gap-2 shadow-sm">
+      <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+        <span class="text-lg">🚨</span>
+        <div>
+          <span id="overdue-banner-text">لديك مهام متأخرة عن موعدها!</span>
+          <span class="block text-[10px] font-medium text-rose-100/90">اسحب الشريط يميناً أو يساراً لإخفاء التنبيه ↔️</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="openOverdueModal()" class="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold transition">
+          عرض المهام المتأخرة
+        </button>
+        <button onclick="dismissOverdueBanner()" title="إخفاء التنبيه" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/30 text-white text-xs font-extrabold flex items-center justify-center transition">
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <div id="todo-alert-banner" class="hidden swipeable-alert bg-amber-500 text-white px-4 py-2.5 text-sm font-bold flex flex-wrap items-center justify-between gap-2 shadow-sm">
+      <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+        <span class="text-lg">⏰</span>
+        <div>
+          <span id="todo-banner-text">تنبيه: حان موعد مهمة في To Do List!</span>
+          <span class="block text-[10px] font-medium text-amber-100/90">اسحب الشريط يميناً أو يساراً لإخفاء التنبيه ↔️</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="switchTab('todos')" class="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold transition">
+          فتح To Do List
+        </button>
+        <button onclick="dismissTodoBanner()" title="إخفاء التنبيه" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/30 text-white text-xs font-extrabold flex items-center justify-center transition">
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand & User -->
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-700 to-medblue-600 flex items-center justify-center shadow text-white font-extrabold text-lg shrink-0">
+            د.س
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-base sm:text-lg font-extrabold text-slate-800 leading-tight">لوحة متابعة المهام — د. سامح</h1>
+              <span id="sync-indicator" title="متصل بالسحابة لحظياً" class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> متصل
+              </span>
+            </div>
+            <div class="flex items-center gap-2 mt-0.5 text-xs text-slate-500">
+              <span id="header-user-name" class="font-bold text-slate-700"></span>
+              <span id="header-user-role" class="px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 font-bold"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Header Actions -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Overdue Bell -->
+          <button onclick="openOverdueModal()" title="تنبيهات المهام المتأخرة"
+            class="relative p-2.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 transition border border-slate-200">
+            <span class="text-lg leading-none">🔔</span>
+            <span id="header-overdue-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold flex items-center justify-center shadow">0</span>
+          </button>
+
+          <!-- Admin Quick Buttons -->
+          <button id="btn-add-task-header" onclick="openTaskModal()" class="hidden px-3 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1.5">
+            <span>➕</span><span>مهمة جديدة</span>
+          </button>
+          <button id="btn-manage-depts-header" onclick="openDeptsModal()" class="hidden px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold border border-slate-200 transition">
+            🏷️ الأقسام
+          </button>
+
+          <!-- Quick Reports -->
+          <button onclick="openPdfModal()" class="px-3 py-2 rounded-xl bg-medblue-50 hover:bg-medblue-100 text-medblue-700 text-xs sm:text-sm font-bold border border-medblue-200 transition">
+            📄 PDF
+          </button>
+          <button onclick="copyWhatsAppReport()" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs sm:text-sm font-bold border border-emerald-200 transition">
+            📋 واتساب
+          </button>
+
+          <!-- Logout -->
+          <button onclick="logoutUser()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-bold border border-rose-200 transition">
+            خروج
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Navigation Tabs -->
+      <nav class="max-w-7xl mx-auto px-3 sm:px-6 flex items-center gap-1.5 overflow-x-auto pb-2.5 pt-1">
+        <button data-tab="weekly" onclick="switchTab('weekly')" class="tab-btn whitespace-nowrap px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-1.5">
+          📋 المهام
+        </button>
+        <button data-tab="todos" onclick="switchTab('todos')" class="tab-btn whitespace-nowrap px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-1.5">
+          📝 To Do List
+          <span id="tab-todo-badge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[11px] font-extrabold">0</span>
+        </button>
+        <button data-tab="ideas" onclick="switchTab('ideas')" class="tab-btn whitespace-nowrap px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-1.5">
+          💡 أفكاري
+        </button>
+        <button data-tab="performance" onclick="switchTab('performance')" class="tab-btn manager-or-admin hidden whitespace-nowrap px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-1.5">
+          📈 متابعة أداء الموظفين
+        </button>
+        <button data-tab="summary" onclick="switchTab('summary')" class="tab-btn whitespace-nowrap px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-1.5">
+          📊 ملخص ومقارنة الأسابيع
+        </button>
+        <button data-tab="employees" onclick="switchTab('employees')" class="tab-btn admin-only hidden whitespace-nowrap px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-1.5">
+          👥 إدارة الموظفين والصلاحيات
+        </button>
+      </nav>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="max-w-7xl w-full mx-auto px-3 sm:px-6 py-6 flex-1">
+
+      <!-- ==================== TAB 1: WEEKLY TASKS ==================== -->
+      <section id="tab-weekly" class="tab-panel space-y-5">
+        <!-- Period & 5-Week Selector -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-bold text-slate-600">الفترة:</span>
+              <select id="select-month" onchange="onPeriodChange()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold text-slate-800 outline-none focus:border-brand-600"></select>
+              <select id="select-year" onchange="onPeriodChange()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold text-slate-800 outline-none focus:border-brand-600"></select>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-reset-week" onclick="confirmResetWeek()" class="hidden px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 transition">
+                🔄 تصفير الأسبوع
+              </button>
+            </div>
+          </div>
+
+          <!-- 5 Weeks + Whole Month + All Tasks Bar -->
+          <div id="weeks-bar" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2"></div>
+
+          <!-- Day Filter Strip -->
+          <div class="pt-3 border-t border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <span class="text-xs font-extrabold text-slate-500">📆 عرض حسب اليوم:</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-day-today" onclick="selectDayFilter('today')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition border">
+                  📍 مهام اليوم
+                </button>
+                <button id="btn-day-week" onclick="selectDayFilter('week')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition border">
+                  📅 كل الأسبوع
+                </button>
+                <button id="btn-day-all" onclick="selectDayFilter('all')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition border">
+                  🌐 كل المهام المسجلة
+                </button>
+              </div>
+            </div>
+            <div id="days-strip" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+          </div>
+        </div>
+
+        <!-- 4 KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+            <div class="text-xs font-bold text-slate-500">إجمالي المهام</div>
+            <div id="kpi-total" class="text-2xl sm:text-3xl font-extrabold text-slate-800 mt-1">0</div>
+          </div>
+          <div class="bg-emerald-50/70 rounded-2xl p-4 border border-emerald-200 shadow-sm">
+            <div class="text-xs font-bold text-emerald-700">تمت ✓</div>
+            <div id="kpi-done" class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-1">0</div>
+          </div>
+          <div class="bg-rose-50/60 rounded-2xl p-4 border border-rose-200 shadow-sm">
+            <div class="text-xs font-bold text-rose-700">المتبقية</div>
+            <div id="kpi-pending" class="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-1">0</div>
+          </div>
+          <button onclick="filterOverdueQuick()" class="text-right bg-gradient-to-br from-rose-600 to-rose-700 text-white rounded-2xl p-4 shadow-sm hover:shadow-md transition">
+            <div class="text-xs font-bold text-rose-100 flex items-center justify-between">
+              <span>متأخرة 🚨</span>
+              <span class="text-[10px] bg-white/20 px-1.5 py-0.5 rounded">اضغط للفلترة</span>
+            </div>
+            <div id="kpi-overdue" class="text-2xl sm:text-3xl font-extrabold mt-1">0</div>
+          </button>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col items-center justify-center">
+            <h3 id="donut-chart-title" class="text-sm font-extrabold text-slate-700 mb-3 self-start">نسبة إنجاز الأسبوع</h3>
+            <div class="relative w-44 h-44">
+              <canvas id="weekly-donut-chart"></canvas>
+              <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span id="donut-pct-label" class="text-2xl font-extrabold text-brand-700">0%</span>
+                <span class="text-[11px] font-bold text-slate-400">مكتمل</span>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-extrabold text-slate-700">تفصيل الإنجاز حسب القسم (اضغط للفلترة)</h3>
+              <button onclick="clearDeptFilter()" id="btn-clear-dept-filter" class="hidden text-xs font-bold text-brand-700 hover:underline">عرض كل الأقسام</button>
+            </div>
+            <div id="dept-progress-list" class="space-y-3"></div>
+          </div>
+        </div>
+
+        <!-- Search & Filters -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <input id="filter-search" oninput="renderWeeklyTab()" type="text" placeholder="🔍 بحث باسم المهمة أو الملاحظة..."
+            class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm outline-none focus:border-brand-600" />
+          <select id="filter-status" onchange="renderWeeklyTab()" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold text-slate-700 outline-none">
+            <option value="all">الحالة: الكل</option>
+            <option value="done">تمت ✓</option>
+            <option value="pending">لم تتم</option>
+            <option value="overdue">متأخرة 🚨</option>
+          </select>
+          <select id="filter-type" onchange="renderWeeklyTab()" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold text-slate-700 outline-none">
+            <option value="all">النوع: الكل</option>
+            <option value="continuous">🔁 مستمرة</option>
+            <option value="weekly">📆 أسبوعية</option>
+            <option value="monthly">🗓️ شهرية (مرة شهرياً)</option>
+            <option value="once">1️⃣ مرة واحدة فقط</option>
+          </select>
+          <select id="filter-dept" onchange="renderWeeklyTab()" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold text-slate-700 outline-none">
+            <option value="all">القسم: الكل</option>
+          </select>
+          <select id="filter-employee" onchange="renderWeeklyTab()" class="hidden px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold text-slate-700 outline-none">
+            <option value="all">الموظف: الكل</option>
+          </select>
+        </div>
+
+        <!-- Tasks Grid -->
+        <div id="tasks-list-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+
+      <!-- ==================== TAB 2: DAILY TO-DO LIST ==================== -->
+      <section id="tab-todos" class="tab-panel hidden space-y-5">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-800">📝 To Do List</h2>
+              <p class="text-xs text-slate-500 mt-0.5">قائمة خاصة لتنظيم يومك — لا يراها سوى صاحبها والإدارة فقط</p>
+            </div>
+            <div id="admin-todo-user-wrap" class="hidden flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-600">👤 عرض To Do List:</span>
+              <select id="admin-todo-user-select" onchange="renderTodosTab()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold text-slate-800 outline-none"></select>
+            </div>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/70 mb-5">
+            <div class="flex items-center justify-between text-sm font-bold mb-2">
+              <span class="text-slate-700">تقدم To Do List</span>
+              <span id="todo-progress-text" class="text-brand-700">0 / 0 (0%)</span>
+            </div>
+            <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+              <div id="todo-progress-bar" class="h-full bg-gradient-to-r from-brand-600 to-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Quick Add Form -->
+          <form id="todo-add-form" onsubmit="handleAddTodo(event)" class="bg-brand-50/40 rounded-2xl p-4 border border-brand-200/60 space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+              <input id="todo-text" type="text" required placeholder="اكتب مهمة يومية جديدة..."
+                class="md:col-span-5 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-brand-600" />
+              <input id="todo-date" type="date" required
+                class="md:col-span-3 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold outline-none focus:border-brand-600" />
+              <select id="todo-priority" class="md:col-span-2 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold outline-none">
+                <option value="normal">عادي</option>
+                <option value="high">🔥 مهم</option>
+              </select>
+              <input id="todo-time" type="time" title="وقت التنبيه (اختياري)"
+                class="md:col-span-2 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold outline-none focus:border-brand-600" />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                <span class="font-bold text-slate-500">اختصارات الوقت:</span>
+                <button type="button" onclick="setTodoTimePreset('30m')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-brand-500 font-bold text-slate-600">بعد 30 د</button>
+                <button type="button" onclick="setTodoTimePreset('60m')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-brand-500 font-bold text-slate-600">بعد ساعة</button>
+                <button type="button" onclick="setTodoTimePreset('14:00')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-brand-500 font-bold text-slate-600">2:00 م</button>
+                <button type="button" onclick="setTodoTimePreset('17:00')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-brand-500 font-bold text-slate-600">5:00 م</button>
+                <button type="button" onclick="setTodoDateQuick('today')" class="px-2.5 py-1 rounded-lg bg-medblue-50 text-medblue-700 font-bold">اليوم</button>
+                <button type="button" onclick="setTodoDateQuick('tomorrow')" class="px-2.5 py-1 rounded-lg bg-medblue-50 text-medblue-700 font-bold">غداً</button>
+              </div>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold shadow-sm transition">
+                ➕ إضافة للقائمة
+              </button>
+            </div>
+          </form>
+
+          <!-- Filters & Actions -->
+          <div class="flex flex-wrap items-center justify-between gap-3 mt-5 mb-4">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button onclick="setTodoFilter('all')" data-todofilter="all" class="todo-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold border">الكل</button>
+              <button onclick="setTodoFilter('pending')" data-todofilter="pending" class="todo-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold border">متبقية</button>
+              <button onclick="setTodoFilter('done')" data-todofilter="done" class="todo-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold border">تمت</button>
+              <button onclick="setTodoFilter('timed')" data-todofilter="timed" class="todo-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold border">⏰ بوقت وتنبيه</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="copyTodayTodos()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">📋 نسخ قائمة اليوم</button>
+              <button onclick="clearCompletedTodos()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">🗑️ مسح المكتملة</button>
+            </div>
+          </div>
+
+          <!-- Todos List -->
+          <div id="todos-list" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: MY IDEAS ==================== -->
+      <section id="tab-ideas" class="tab-panel hidden space-y-5">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-800">💡 أفكاري (مساحة الإبداع والتطوير)</h2>
+              <p class="text-xs text-slate-500 mt-0.5">مساحة خاصة لكل موظف لتسجيل الأفكار بالكتابة أو الصورة أو الفويس — يراها الموظف والإدارة فقط</p>
+            </div>
+            <div id="admin-idea-user-wrap" class="hidden flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-600">👤 عرض أفكار:</span>
+              <select id="admin-idea-user-select" onchange="renderIdeasTab()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-bold text-slate-800 outline-none"></select>
+            </div>
+          </div>
+
+          <!-- Create Idea Form -->
+          <form id="idea-form" onsubmit="handleSaveIdea(event)" class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <input id="idea-title" type="text" required placeholder="عنوان الفكرة..."
+                class="md:col-span-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold outline-none focus:border-brand-600" />
+              <select id="idea-category" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold outline-none">
+                <option value="عامة">عامة</option>
+                <option value="تسويق ومحتوى">تسويق ومحتوى</option>
+                <option value="الصيدلية">الصيدلية</option>
+                <option value="المعمل">المعمل</option>
+                <option value="تطوير العمل">تطوير العمل</option>
+                <option value="العملاء والـ CRM">العملاء والـ CRM</option>
+              </select>
+            </div>
+            <textarea id="idea-desc" rows="3" placeholder="اشرح تفاصيل الفكرة بحرية..."
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-brand-600"></textarea>
+
+            <!-- Media Controls -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="cursor-pointer px-3 py-2 rounded-xl bg-white border border-slate-300 hover:border-brand-600 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition">
+                  <span>📷 إرفاق صورة</span>
+                  <input id="idea-image-input" type="file" accept="image/*" class="hidden" onchange="handleIdeaImageSelect(event)" />
+                </label>
+
+                <button type="button" id="btn-record-voice" onclick="toggleVoiceRecording()"
+                  class="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:border-rose-500 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition">
+                  <span>🎤 تسجيل فويس</span>
+                  <span id="voice-timer" class="hidden text-rose-600 font-extrabold">00:00</span>
+                </button>
+
+                <label class="cursor-pointer px-3 py-2 rounded-xl bg-white border border-slate-300 hover:border-brand-600 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition">
+                  <span>🎧 رفع ملف صوتي</span>
+                  <input id="idea-audio-input" type="file" accept="audio/*" class="hidden" onchange="handleIdeaAudioUpload(event)" />
+                </label>
+              </div>
+
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold shadow-sm transition">
+                💾 حفظ الفكرة
+              </button>
+            </div>
+
+            <!-- Media Previews -->
+            <div id="idea-media-preview" class="hidden flex flex-wrap items-center gap-3 pt-2"></div>
+          </form>
+
+          <!-- Search & Filter -->
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="idea-search" oninput="renderIdeasTab()" type="text" placeholder="🔍 بحث في الأفكار..."
+              class="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm outline-none" />
+            <select id="idea-filter-media" onchange="renderIdeasTab()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold">
+              <option value="all">الكل</option>
+              <option value="starred">⭐ المميزة</option>
+              <option value="image">📷 بها صور</option>
+              <option value="audio">🎤 بها فويس</option>
+            </select>
+            <select id="idea-filter-cat" onchange="renderIdeasTab()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold">
+              <option value="all">كل التصنيفات</option>
+              <option value="عامة">عامة</option>
+              <option value="تسويق ومحتوى">تسويق ومحتوى</option>
+              <option value="الصيدلية">الصيدلية</option>
+              <option value="المعمل">المعمل</option>
+              <option value="تطوير العمل">تطوير العمل</option>
+              <option value="العملاء والـ CRM">العملاء والـ CRM</option>
+            </select>
+          </div>
+
+          <!-- Ideas Grid -->
+          <div id="ideas-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: EMPLOYEE PERFORMANCE (ADMIN) ==================== -->
+      <section id="tab-performance" class="tab-panel hidden space-y-5">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-800">📈 متابعة أداء الموظفين</h2>
+              <p id="perf-period-subtitle" class="text-xs text-slate-500 mt-0.5"></p>
+            </div>
+            <button onclick="openPdfModal('employees')" class="px-4 py-2 rounded-xl bg-medblue-600 hover:bg-medblue-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+              📄 تصدير تقرير الموظفين PDF
+            </button>
+          </div>
+          <div class="h-64 w-full">
+            <canvas id="emp-perf-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- Overdue Now -->
+        <div class="bg-white rounded-2xl p-5 border border-rose-200 shadow-sm">
+          <h3 class="text-base font-extrabold text-rose-700 mb-3">🚨 المهام المتأخرة الآن (مرتبة من الأطول تأخيراً)</h3>
+          <div id="perf-overdue-list" class="space-y-2"></div>
+        </div>
+
+        <!-- Team Cards -->
+        <div id="perf-team-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+        <!-- Live Activity Log -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+          <h3 class="text-base font-extrabold text-slate-800 mb-3">🕒 سجل النشاط المباشر</h3>
+          <div id="activity-log-list" class="space-y-2 max-h-80 overflow-y-auto"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: SUMMARY & WEEKS COMPARISON ==================== -->
+      <section id="tab-summary" class="tab-panel hidden space-y-5">
+        <!-- Reports & Backup Toolbar -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-base font-extrabold text-slate-800">📊 ملخص ومقارنة الأسابيع</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openPdfModal()" class="px-3.5 py-2 rounded-xl bg-medblue-600 hover:bg-medblue-700 text-white text-xs font-bold transition">📄 تصدير PDF</button>
+            <button onclick="exportCsvExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">📥 تصدير Excel (CSV)</button>
+            <button onclick="copyWhatsAppReport()" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition">📋 نسخ الواتساب</button>
+            <button id="btn-backup-json" onclick="exportBackupJson()" class="hidden px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition">💾 نسخة احتياطية</button>
+            <label id="btn-restore-json" class="hidden cursor-pointer px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold transition">
+              📂 استعادة نسخة
+              <input type="file" accept=".json" class="hidden" onchange="importBackupJson(event)" />
+            </label>
+          </div>
+        </div>
+
+        <!-- 5-Week Comparison Chart -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+          <h3 class="text-sm font-extrabold text-slate-700 mb-3">تطور الإنجاز عبر الأسابيع الخمسة</h3>
+          <div class="h-60 w-full">
+            <canvas id="weeks-compare-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- Interactive Matrix Table -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-sm font-extrabold text-slate-800">جدول المتابعة الأسبوعي التفاعلي (اضغط على أي خانة لتعديل الحالة)</h3>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="matrix-search" oninput="renderSummaryTab()" type="text" placeholder="🔍 بحث..." class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs outline-none" />
+              <select id="matrix-dept" onchange="renderSummaryTab()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold outline-none">
+                <option value="all">كل الأقسام</option>
+              </select>
+              <select id="matrix-type" onchange="renderSummaryTab()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold outline-none">
+                <option value="all">كل الأنواع</option>
+                <option value="continuous">🔁 مستمرة</option>
+                <option value="weekly">📆 أسبوعية</option>
+                <option value="monthly">🗓️ شهرية</option>
+                <option value="once">1️⃣ مرة واحدة</option>
+              </select>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-right border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-700 text-xs">
+                  <th class="p-3 rounded-tr-xl">المهمة</th>
+                  <th class="p-3">القسم</th>
+                  <th class="p-3 text-center">أسبوع 1</th>
+                  <th class="p-3 text-center">أسبوع 2</th>
+                  <th class="p-3 text-center">أسبوع 3</th>
+                  <th class="p-3 text-center">أسبوع 4</th>
+                  <th class="p-3 text-center rounded-tl-xl">أسبوع 5</th>
+                </tr>
+              </thead>
+              <tbody id="matrix-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Detailed Report: Done vs Pending -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-sm font-extrabold text-slate-800">تقرير تفصيلي (ما تم وما لم يتم)</h3>
+            <select id="detail-week-select" onchange="renderSummaryTab()" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold outline-none">
+              <option value="1">الأسبوع 1 (1 - 7)</option>
+              <option value="2">الأسبوع 2 (8 - 14)</option>
+              <option value="3">الأسبوع 3 (15 - 21)</option>
+              <option value="4">الأسبوع 4 (22 - 28)</option>
+              <option value="5">الأسبوع 5 (29 - نهاية الشهر)</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-emerald-50/60 rounded-2xl p-4 border border-emerald-200">
+              <h4 class="text-sm font-extrabold text-emerald-800 mb-3">✅ المهام المنجزة</h4>
+              <ul id="detail-done-list" class="space-y-2 text-sm"></ul>
+            </div>
+            <div class="bg-rose-50/60 rounded-2xl p-4 border border-rose-200">
+              <h4 class="text-sm font-extrabold text-rose-800 mb-3">⏳ المهام المتبقية</h4>
+              <ul id="detail-pending-list" class="space-y-2 text-sm"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 6: EMPLOYEES & PERMISSIONS (ADMIN) ==================== -->
+      <section id="tab-employees" class="tab-panel hidden space-y-5">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-800">👥 إدارة الموظفين والصلاحيات</h2>
+              <p class="text-xs text-slate-500 mt-0.5">إضافة وتعديل الحسابات، تخصيص المهام، أو إيقاف دخول أي موظف فورياً</p>
+            </div>
+            <button onclick="openEmployeeModal()" class="px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold shadow-sm transition">
+              ➕ إضافة موظف / أدمن جديد
+            </button>
+          </div>
+          <div id="employees-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== MODALS CONTAINER ==================== -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div id="modal-content" class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 relative"></div>
+  </div>
+
+  <!-- Lightbox Modal for Images -->
+  <div id="lightbox-modal" class="hidden fixed inset-0 z-[70] bg-black/85 flex flex-col items-center justify-center p-4">
+    <div class="flex items-center gap-3 mb-3">
+      <a id="lightbox-download" download="idea-image.jpg" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold">⬇️ تحميل الصورة</a>
+      <button onclick="closeLightbox()" class="px-4 py-2 rounded-xl bg-white/20 text-white text-sm font-bold hover:bg-white/30">✕ إغلاق</button>
+    </div>
+    <img id="lightbox-img" src="" alt="معاينة الصورة" class="max-w-full max-h-[80vh] rounded-2xl shadow-2xl object-contain" />
+  </div>
+
+  <!-- Dedicated Print/PDF Container -->
+  <div id="print-area" class="hidden" dir="rtl"></div>
+
+  <!-- ==================== FIREBASE & APP SCRIPT ==================== -->
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

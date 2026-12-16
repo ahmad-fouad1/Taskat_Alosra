@@ -1,0 +1,8 @@
+version: "3"
+agent:
+  web_addr: 0.0.0.0:4040
+
+# Note: NGROK_AUTHTOKEN is injected via environment variable in docker-compose.yml.
+# Traffic policy (/etc/ngrok/traffic-policy.yml) forces HTTP -> HTTPS (301) and sets HSTS.
+# To bind a static ngrok domain, add "--url=your-domain.ngrok-free.app" to the ngrok command
+# in docker-compose.yml or define an `endpoints` block here with `url: https://your-domain`.
