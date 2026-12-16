@@ -23,7 +23,7 @@ app.set('trust proxy', true);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: '25mb' }));
 
-// Defense-in-depth HTTPS enforcement when behind ngrok / reverse proxy
+// Defense-in-depth HTTPS enforcement when behind the Nginx reverse proxy
 app.use((req, res, next) => {
   if (
     process.env.ENFORCE_HTTPS === 'true' &&

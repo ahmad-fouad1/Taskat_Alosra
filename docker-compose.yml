@@ -37,29 +37,9 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
-    # No public host port exposed: only reachable via ngrok over HTTPS
-    networks:
-      - internal
-
-  ngrok:
-    image: ngrok/ngrok:latest
-    restart: unless-stopped
-    depends_on:
-      - frontend
-    environment:
-      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
-    volumes:
-      - ./ngrok/ngrok.yml:/etc/ngrok/ngrok.yml:ro
-      - ./ngrok/traffic-policy.yml:/etc/ngrok/traffic-policy.yml:ro
-    command:
-      - http
-      - http://frontend:80
-      - --config
-      - /etc/ngrok/ngrok.yml
-      - --traffic-policy-file
-      - /etc/ngrok/traffic-policy.yml
+    # Bound to loopback only; public HTTPS traffic enters via the Nginx reverse proxy (https://attend.alosratraining.online/)
     ports:
-      - "127.0.0.1:4040:4040"
+      - "127.0.0.1:${APP_PORT:-8080}:80"
     networks:
       - internal
 
