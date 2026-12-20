@@ -15,6 +15,7 @@ const ALLOWED_COLLECTIONS = new Set([
   'todos',
   'ideas',
   'activityLogs',
+  'notifications',
 ]);
 
 const sseClients = new Set();

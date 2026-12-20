@@ -25,6 +25,7 @@ const state = {
   todos: [],
   ideas: [],
   activityLogs: [],
+  notifications: [],
   // Media staging for new idea
   stagedImage: null,
   stagedAudio: null,
@@ -36,6 +37,11 @@ const state = {
   dismissedOverdueBannerKey: '',
   dismissedTodoBannerKey: '',
   dismissedOverdueTaskIds: new Set(),
+  seenNotificationIds: new Set(),
+  dismissedTaskNotifBannerKey: '',
+  notificationsLoaded: false,
+  hasAutoOpenedNotificationsOnLogin: false,
+  isNotificationModalOpen: false,
   charts: {
     donut: null,
     empPerf: null,
@@ -198,6 +204,191 @@ function getTaskAssigneeNames(task) {
   return (task?.assignees || [])
     .map(uid => state.users.find(u => u.id === uid)?.name)
     .filter(Boolean);
+}
+
+function getUnreadTaskNotificationsForCurrentUser() {
+  if (!state.currentUser) return [];
+  return state.notifications
+    .filter(n => n.targetUserId === state.currentUser.id && !n.isRead)
+    .sort((a, b) => {
+      const ta = a.createdAt ? Date.parse(a.createdAt) || 0 : 0;
+      const tb = b.createdAt ? Date.parse(b.createdAt) || 0 : 0;
+      return tb - ta;
+    });
+}
+
+function formatNotificationTime(isoStr) {
+  if (!isoStr) return '';
+  const dt = new Date(isoStr);
+  if (Number.isNaN(dt.getTime())) return '';
+  try {
+    return dt.toLocaleString('ar-EG', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch (e) {
+    return dt.toISOString().slice(0, 16).replace('T', ' ');
+  }
+}
+
+function getTaskTypeLabel(type) {
+  const map = {
+    continuous: 'مستمرة',
+    weekly: 'أسبوعية',
+    monthly: 'شهرية (مرة شهرياً)',
+    once: 'مرة واحدة فقط'
+  };
+  return map[type] || type || 'غير محدد';
+}
+
+function getDeptNameById(deptId) {
+  return state.departments.find(d => d.id === deptId)?.name || 'غير محدد';
+}
+
+function formatTaskSchedule(task) {
+  if (!task) return 'بدون موعد محدد';
+  const type = task.type;
+  if (type === 'weekly') {
+    const dayIdx = Number(task.weekDay);
+    const dayName = Number.isInteger(dayIdx) && DAYS_AR[dayIdx] ? DAYS_AR[dayIdx] : 'غير محدد';
+    const time = task.cutoffTime || '';
+    return time ? `كل ${dayName} الساعة ${time}` : `كل ${dayName}`;
+  }
+  if (type === 'monthly') {
+    const mWeek = Number(task.monthlyWeek || 1);
+    const mDayIdx = Number(task.monthlyDay || 0);
+    const mDay = DAYS_AR[mDayIdx] || 'غير محدد';
+    const time = task.cutoffTime || '';
+    return time ? `الأسبوع ${mWeek} - ${mDay} الساعة ${time}` : `الأسبوع ${mWeek} - ${mDay}`;
+  }
+  if (type === 'once') {
+    const d = task.specificDate || '';
+    const time = task.cutoffTime || '';
+    if (d && time) return `${d} الساعة ${time}`;
+    return d || time || 'بدون موعد محدد';
+  }
+  const d = task.deadlineDate || '';
+  const time = task.deadlineTime || task.cutoffTime || '';
+  if (d && time) return `${d} الساعة ${time}`;
+  return d || time || 'بدون موعد محدد';
+}
+
+function buildTaskDiffSummary(prevTask, nextTask) {
+  if (!prevTask || !nextTask) return '';
+  const changes = [];
+
+  const prevTitle = (prevTask.title || '').trim();
+  const nextTitle = (nextTask.title || '').trim();
+  if (prevTitle !== nextTitle) {
+    changes.push(`اسم المهمة: "${prevTitle || 'فارغ'}" ← "${nextTitle || 'فارغ'}"`);
+  }
+
+  if ((prevTask.deptId || '') !== (nextTask.deptId || '')) {
+    changes.push(`القسم: ${getDeptNameById(prevTask.deptId)} ← ${getDeptNameById(nextTask.deptId)}`);
+  }
+
+  if ((prevTask.type || '') !== (nextTask.type || '')) {
+    changes.push(`نوع المهمة: ${getTaskTypeLabel(prevTask.type)} ← ${getTaskTypeLabel(nextTask.type)}`);
+  }
+
+  const prevSchedule = formatTaskSchedule(prevTask);
+  const nextSchedule = formatTaskSchedule(nextTask);
+  if (
+    prevSchedule !== nextSchedule ||
+    String(prevTask.weekDay ?? '') !== String(nextTask.weekDay ?? '') ||
+    String(prevTask.monthlyWeek ?? '') !== String(nextTask.monthlyWeek ?? '') ||
+    String(prevTask.monthlyDay ?? '') !== String(nextTask.monthlyDay ?? '') ||
+    String(prevTask.specificDate ?? '') !== String(nextTask.specificDate ?? '') ||
+    String(prevTask.deadlineDate ?? '') !== String(nextTask.deadlineDate ?? '') ||
+    String(prevTask.cutoffTime ?? '') !== String(nextTask.cutoffTime ?? '') ||
+    String(prevTask.deadlineTime ?? '') !== String(nextTask.deadlineTime ?? '')
+  ) {
+    if (prevSchedule !== nextSchedule) {
+      changes.push(`الموعد: ${prevSchedule} ← ${nextSchedule}`);
+    } else {
+      changes.push(`تم تعديل موعد المهمة (${nextSchedule})`);
+    }
+  }
+
+  const prevDesc = (prevTask.description || '').trim();
+  const nextDesc = (nextTask.description || '').trim();
+  if (prevDesc !== nextDesc) {
+    changes.push(`الوصف: "${prevDesc || 'بدون وصف'}" ← "${nextDesc || 'بدون وصف'}"`);
+  }
+
+  return changes.join(' • ');
+}
+
+async function createTaskNotification({ targetUserId, action, taskTitle, details }) {
+  if (!state.currentUser || !targetUserId || targetUserId === state.currentUser.id) return;
+  try {
+    await addDoc(pubCol('notifications'), {
+      targetUserId,
+      actorId: state.currentUser.id,
+      actorName: state.currentUser.name || 'الإدارة',
+      action,
+      taskTitle: taskTitle || '',
+      details: details || '',
+      isRead: false,
+      createdAt: new Date().toISOString()
+    });
+  } catch (err) {
+    console.error('Failed to create notification:', err);
+  }
+}
+
+async function notifyTaskChangeForEdit(prevTask, nextTask) {
+  if (!prevTask || !nextTask || !state.currentUser) return;
+  const prevSet = new Set(prevTask.assignees || []);
+  const nextSet = new Set(nextTask.assignees || []);
+  const diff = buildTaskDiffSummary(prevTask, nextTask);
+  const ops = [];
+
+  for (const uid of nextSet) {
+    if (!prevSet.has(uid)) {
+      ops.push(createTaskNotification({
+        targetUserId: uid,
+        action: 'add',
+        taskTitle: nextTask.title || prevTask.title,
+        details: 'تم إسناد هذه المهمة لك'
+      }));
+    }
+  }
+
+  for (const uid of prevSet) {
+    if (!nextSet.has(uid)) {
+      ops.push(createTaskNotification({
+        targetUserId: uid,
+        action: 'delete',
+        taskTitle: prevTask.title || nextTask.title,
+        details: 'تمت إزالة هذه المهمة من مهامك'
+      }));
+    }
+  }
+
+  if (diff) {
+    for (const uid of nextSet) {
+      if (prevSet.has(uid)) {
+        ops.push(createTaskNotification({
+          targetUserId: uid,
+          action: 'edit',
+          taskTitle: nextTask.title || prevTask.title,
+          details: diff
+        }));
+      }
+    }
+  }
+
+  if (ops.length > 0) {
+    try {
+      await Promise.all(ops);
+    } catch (err) {
+      console.error('Notification batch error:', err);
+    }
+  }
 }
 
 function playChime() {
@@ -593,6 +784,42 @@ function attachListeners() {
     state.activityLogs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     if (state.activeTab === 'performance') renderPerformanceTab();
   }, onErr('activityLogs'));
+
+  onSnapshot(pubCol('notifications'), (snap) => {
+    state.notifications = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    state.notificationsLoaded = true;
+    if (state.currentUser) {
+      const unread = getUnreadTaskNotificationsForCurrentUser();
+      if (!state.hasAutoOpenedNotificationsOnLogin) {
+        unread.forEach(n => state.seenNotificationIds.add(n.id));
+        updateOverdueIndicators();
+        state.hasAutoOpenedNotificationsOnLogin = true;
+        if (unread.length > 0 || getOverdueTasksForCurrentUser().length > 0) {
+          openOverdueModal();
+        }
+      } else {
+        const fresh = unread.filter(n => !state.seenNotificationIds.has(n.id));
+        if (fresh.length > 0) {
+          fresh.forEach(n => state.seenNotificationIds.add(n.id));
+          playChime();
+          const actionMeta = {
+            add: { icon: '➕', type: 'success' },
+            edit: { icon: '✏️', type: 'info' },
+            delete: { icon: '🗑️', type: 'warning' }
+          };
+          fresh.forEach(n => {
+            const meta = actionMeta[n.action] || actionMeta.edit;
+            showToast(`${meta.icon} ${n.taskTitle}: ${n.details}`, meta.type);
+          });
+          state.dismissedTaskNotifBannerKey = '';
+        }
+        updateOverdueIndicators();
+        if (state.isNotificationModalOpen) {
+          openOverdueModal();
+        }
+      }
+    }
+  }, onErr('notifications'));
 }
 
 async function bootApp() {
@@ -603,6 +830,7 @@ async function bootApp() {
     initPeriodSelectors();
     attachSwipeToDismiss(document.getElementById('overdue-top-banner'), () => dismissOverdueBanner());
     attachSwipeToDismiss(document.getElementById('todo-alert-banner'), () => dismissTodoBanner());
+    attachSwipeToDismiss(document.getElementById('task-notif-banner'), () => dismissTaskNotifBanner());
     document.getElementById('loading-overlay').classList.add('hidden');
     document.getElementById('login-screen').classList.remove('hidden');
     // Check todo reminders every 15s
@@ -651,9 +879,16 @@ document.getElementById('login-form').addEventListener('submit', (e) => {
   }
 
   state.currentUser = user;
+  state.seenNotificationIds = new Set();
+  state.dismissedTaskNotifBannerKey = '';
+  state.hasAutoOpenedNotificationsOnLogin = false;
+  state.isNotificationModalOpen = false;
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
   document.getElementById('login-password').value = '';
+
+  const myUnread = getUnreadTaskNotificationsForCurrentUser();
+  myUnread.forEach(n => state.seenNotificationIds.add(n.id));
 
   updateHeaderUI();
   populateAdminUserSelectors();
@@ -661,9 +896,15 @@ document.getElementById('login-form').addEventListener('submit', (e) => {
   updateOverdueIndicators();
   checkTodoReminders();
 
-  // Immediate overdue alert modal on login
+  // Immediate Notification Center modal on login (overdue tasks or unread task notifications)
   const myOverdue = getOverdueTasksForCurrentUser();
-  if (myOverdue.length > 0) {
+  if (state.notificationsLoaded) {
+    state.hasAutoOpenedNotificationsOnLogin = true;
+    if (myOverdue.length > 0 || myUnread.length > 0) {
+      openOverdueModal();
+    }
+  } else if (myOverdue.length > 0) {
+    state.hasAutoOpenedNotificationsOnLogin = true;
     openOverdueModal();
   }
   showToast(`أهلاً بك، ${user.name}`, 'success');
@@ -671,6 +912,11 @@ document.getElementById('login-form').addEventListener('submit', (e) => {
 
 window.logoutUser = function(reasonMsg = '') {
   state.currentUser = null;
+  state.seenNotificationIds = new Set();
+  state.dismissedTaskNotifBannerKey = '';
+  state.hasAutoOpenedNotificationsOnLogin = false;
+  state.isNotificationModalOpen = false;
+  document.getElementById('task-notif-banner')?.classList.add('hidden');
   document.getElementById('app-shell').classList.add('hidden');
   document.getElementById('login-screen').classList.remove('hidden');
   closeModal();
@@ -1166,11 +1412,14 @@ function updateOverdueIndicators() {
   if (!state.currentUser) return;
   const allOverdue = getOverdueTasksForCurrentUser();
   const activeOverdue = allOverdue.filter(({ task }) => !state.dismissedOverdueTaskIds.has(task.id));
+  const unreadNotifs = getUnreadTaskNotificationsForCurrentUser();
+  const totalBadgeCount = allOverdue.length + unreadNotifs.length;
   const badge = document.getElementById('header-overdue-badge');
   const banner = document.getElementById('overdue-top-banner');
+  const notifBanner = document.getElementById('task-notif-banner');
 
-  if (allOverdue.length > 0) {
-    badge.textContent = allOverdue.length;
+  if (totalBadgeCount > 0) {
+    badge.textContent = totalBadgeCount;
     badge.classList.remove('hidden');
   } else {
     badge.classList.add('hidden');
@@ -1190,7 +1439,66 @@ function updateOverdueIndicators() {
   } else {
     banner.classList.add('hidden');
   }
+
+  if (notifBanner) {
+    const notifSig = unreadNotifs.map(n => n.id).sort().join(',');
+    if (unreadNotifs.length > 0 && state.dismissedTaskNotifBannerKey !== notifSig) {
+      const latest = unreadNotifs[0];
+      const actionLabelMap = { add: 'إضافة', edit: 'تعديل', delete: 'حذف' };
+      const actLabel = actionLabelMap[latest.action] || 'تحديث';
+      const bannerText = unreadNotifs.length === 1
+        ? `${actLabel} مهمة "${latest.taskTitle}": ${latest.details}`
+        : `لديك ${unreadNotifs.length} تحديثات جديدة على المهام — آخرها (${actLabel}): "${latest.taskTitle}"`;
+      document.getElementById('task-notif-banner-text').textContent = bannerText;
+      notifBanner.classList.remove('hidden');
+    } else {
+      notifBanner.classList.add('hidden');
+    }
+  }
 }
+
+window.dismissTaskNotifBanner = function() {
+  const unreadNotifs = getUnreadTaskNotificationsForCurrentUser();
+  state.dismissedTaskNotifBannerKey = unreadNotifs.map(n => n.id).sort().join(',');
+  document.getElementById('task-notif-banner')?.classList.add('hidden');
+};
+
+window.markNotificationAsRead = async function(notifId) {
+  if (!notifId) return;
+  const target = state.notifications.find(n => n.id === notifId);
+  if (target) target.isRead = true;
+  updateOverdueIndicators();
+  if (state.isNotificationModalOpen) {
+    openOverdueModal();
+  }
+  try {
+    await updateDoc(pubDoc('notifications', notifId), { isRead: true });
+  } catch (err) {
+    console.error('Failed to mark notification as read:', err);
+    if (target) target.isRead = false;
+    updateOverdueIndicators();
+    showToast('تعذر تحديث حالة التنبيه', 'error');
+  }
+};
+
+window.markAllNotificationsAsRead = async function() {
+  const unread = getUnreadTaskNotificationsForCurrentUser();
+  if (unread.length === 0) return;
+  const ids = unread.map(n => n.id);
+  unread.forEach(n => { n.isRead = true; });
+  state.dismissedTaskNotifBannerKey = '';
+  updateOverdueIndicators();
+  if (state.isNotificationModalOpen) {
+    openOverdueModal();
+  }
+  try {
+    await Promise.all(ids.map(id => updateDoc(pubDoc('notifications', id), { isRead: true })));
+    showToast('تم تحديد الكل كمقروء ✓', 'success');
+  } catch (err) {
+    console.error('Failed to mark all notifications as read:', err);
+    showToast('تعذر تحديد بعض التنبيهات كمقروءة', 'error');
+  }
+};
 
 window.dismissOverdueBanner = function() {
   const activeOverdue = getOverdueTasksForCurrentUser().filter(({ task }) => !state.dismissedOverdueTaskIds.has(task.id));
@@ -1215,36 +1523,90 @@ window.openOverdueModal = function() {
   const allOverdue = getOverdueTasksForCurrentUser();
   const activeOverdue = allOverdue.filter(({ task }) => !state.dismissedOverdueTaskIds.has(task.id));
   const hiddenCount = allOverdue.length - activeOverdue.length;
+  const unreadNotifs = getUnreadTaskNotificationsForCurrentUser();
+  const totalOpenCount = unreadNotifs.length + activeOverdue.length;
 
-  const body = activeOverdue.length === 0
-    ? `<div class="text-center py-8 space-y-3">
+  const badgeStyles = {
+    add: { label: '➕ إضافة', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200', cardCls: 'bg-emerald-50/70 border-emerald-200' },
+    edit: { label: '✏️ تعديل', cls: 'bg-sky-100 text-sky-800 border-sky-200', cardCls: 'bg-sky-50/70 border-sky-200' },
+    delete: { label: '🗑️ حذف', cls: 'bg-rose-100 text-rose-800 border-rose-200', cardCls: 'bg-rose-50/70 border-rose-200' }
+  };
+
+  let body = '';
+  if (unreadNotifs.length === 0 && activeOverdue.length === 0) {
+    body = `<div class="text-center py-8 space-y-3">
         <div class="text-emerald-700 font-bold">
-          ${allOverdue.length === 0 ? '🎉 ممتاز! لا توجد أي مهام متأخرة حالياً.' : '✅ تم إخفاء جميع التنبيهات الحالية.'}
+          ${allOverdue.length === 0 ? '🎉 ممتاز! لا توجد تنبيهات جديدة أو مهام متأخرة حالياً.' : '✅ تم إخفاء جميع التنبيهات الحالية.'}
         </div>
         ${hiddenCount > 0 ? `<button onclick="restoreDismissedOverdueAlerts()" class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200">إعادة إظهار التنبيهات المخفية (${hiddenCount})</button>` : ''}
-      </div>`
-    : `<div class="space-y-2.5">
-        <p class="text-[11px] font-bold text-slate-400 text-center">💡 يمكنك سحب أي تنبيه يميناً أو يساراً لإخفائه ↔️</p>
-        ${activeOverdue.map(({ task, info }) => {
-          const empNames = getTaskAssigneeNames(task);
-          const empText = empNames.length ? empNames.join('، ') : 'غير مسند';
-          return `
-          <div data-overdue-card="${task.id}" class="swipeable-alert p-3.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <div class="font-extrabold text-slate-800 text-sm">${escapeHtml(task.title)}</div>
-              <div class="text-xs font-extrabold text-brand-800 mt-1">👤 الموظف المتأخر: ${escapeHtml(empText)}</div>
-              <div class="text-xs text-rose-700 font-bold mt-0.5">⏰ متأخرة منذ: ${info.label}</div>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button onclick="toggleTaskCompletion('${task.id}'); closeModal();" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">إنجاز ✓</button>
-              <button onclick="dismissSingleOverdueAlert('${task.id}')" title="إخفاء التنبيه" class="w-7 h-7 rounded-xl bg-white/80 hover:bg-rose-200 text-rose-700 text-xs font-extrabold flex items-center justify-center">✕</button>
-            </div>
-          </div>`;
-        }).join('')}
-        ${hiddenCount > 0 ? `<div class="text-center pt-2"><button onclick="restoreDismissedOverdueAlerts()" class="text-xs font-bold text-slate-500 hover:text-brand-700 underline">إظهار التنبيهات المخفية (${hiddenCount})</button></div>` : ''}
       </div>`;
+  } else {
+    const taskUpdatesHtml = unreadNotifs.length > 0
+      ? `<div class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-extrabold text-slate-800">🔄 تحديثات المهام (${unreadNotifs.length})</h4>
+            <button onclick="markAllNotificationsAsRead()" class="px-3 py-1.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition">
+              تحديد الكل كمقروء ✓
+            </button>
+          </div>
+          <p class="text-[11px] font-bold text-slate-400 text-center">💡 اسحب أي إشعار يميناً أو يساراً لتحديده كمقروء ↔️</p>
+          ${unreadNotifs.map(n => {
+            const meta = badgeStyles[n.action] || badgeStyles.edit;
+            const timeText = formatNotificationTime(n.createdAt);
+            return `
+            <div data-notif-card="${escapeHtml(n.id)}" class="swipeable-alert p-3.5 rounded-2xl border ${meta.cardCls} flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-extrabold border ${meta.cls}">${meta.label}</span>
+                  <span class="font-extrabold text-slate-800 text-sm">${escapeHtml(n.taskTitle || 'مهمة')}</span>
+                </div>
+                <div class="text-xs font-bold text-slate-700 leading-relaxed">${escapeHtml(n.details || '')}</div>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500">
+                  <span>👤 بواسطة: ${escapeHtml(n.actorName || 'الإدارة')}</span>
+                  ${timeText ? `<span>🕒 ${escapeHtml(timeText)}</span>` : ''}
+                </div>
+              </div>
+              <button onclick="markNotificationAsRead('${escapeHtml(n.id)}')" title="تحديد كمقروء" class="w-7 h-7 rounded-xl bg-white/80 hover:bg-slate-200 text-slate-600 text-xs font-extrabold flex items-center justify-center shrink-0">✕</button>
+            </div>`;
+          }).join('')}
+        </div>`
+      : '';
 
-  openModal(`🚨 تنبيهات المهام المتأخرة (${activeOverdue.length})`, body);
+    const overdueHtml = activeOverdue.length > 0
+      ? `<div class="space-y-2.5 ${unreadNotifs.length > 0 ? 'pt-4 border-t border-slate-200' : ''}">
+          <h4 class="text-sm font-extrabold text-rose-700">🚨 المهام المتأخرة (${activeOverdue.length})</h4>
+          <p class="text-[11px] font-bold text-slate-400 text-center">💡 يمكنك سحب أي تنبيه يميناً أو يساراً لإخفائه ↔️</p>
+          ${activeOverdue.map(({ task, info }) => {
+            const empNames = getTaskAssigneeNames(task);
+            const empText = empNames.length ? empNames.join('، ') : 'غير مسند';
+            return `
+            <div data-overdue-card="${task.id}" class="swipeable-alert p-3.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="font-extrabold text-slate-800 text-sm">${escapeHtml(task.title)}</div>
+                <div class="text-xs font-extrabold text-brand-800 mt-1">👤 الموظف المتأخر: ${escapeHtml(empText)}</div>
+                <div class="text-xs text-rose-700 font-bold mt-0.5">⏰ متأخرة منذ: ${info.label}</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="toggleTaskCompletion('${task.id}'); closeModal();" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">إنجاز ✓</button>
+                <button onclick="dismissSingleOverdueAlert('${task.id}')" title="إخفاء التنبيه" class="w-7 h-7 rounded-xl bg-white/80 hover:bg-rose-200 text-rose-700 text-xs font-extrabold flex items-center justify-center">✕</button>
+              </div>
+            </div>`;
+          }).join('')}
+          ${hiddenCount > 0 ? `<div class="text-center pt-2"><button onclick="restoreDismissedOverdueAlerts()" class="text-xs font-bold text-slate-500 hover:text-brand-700 underline">إظهار التنبيهات المخفية (${hiddenCount})</button></div>` : ''}
+        </div>`
+      : (hiddenCount > 0 ? `<div class="text-center pt-2"><button onclick="restoreDismissedOverdueAlerts()" class="text-xs font-bold text-slate-500 hover:text-brand-700 underline">إظهار تنبيهات المهام المتأخرة المخفية (${hiddenCount})</button></div>` : '');
+
+    body = `<div class="space-y-4">${taskUpdatesHtml}${overdueHtml}</div>`;
+  }
+
+  openModal(`🔔 مركز التنبيهات (${totalOpenCount})`, body);
+  state.isNotificationModalOpen = true;
+
+  // Bind swipe-to-dismiss on each notification card to mark it as read
+  document.querySelectorAll('[data-notif-card]').forEach(card => {
+    const nid = card.getAttribute('data-notif-card');
+    attachSwipeToDismiss(card, () => markNotificationAsRead(nid));
+  });
 
   // Bind swipe-to-dismiss on each overdue card inside the modal
   document.querySelectorAll('[data-overdue-card]').forEach(card => {
@@ -1865,8 +2227,17 @@ window.assignTaskToEmployee = async function(taskId, uid) {
   if (!canManageEmployee(uid)) return;
   const t = state.tasks.find(x => x.id === taskId);
   if (!t || !canEditTask(t)) return;
+  const alreadyAssigned = (t.assignees || []).includes(uid);
   const next = Array.from(new Set([...(t.assignees || []), uid]));
   await updateDoc(pubDoc('tasks', taskId), { assignees: next });
+  if (!alreadyAssigned) {
+    await createTaskNotification({
+      targetUserId: uid,
+      action: 'add',
+      taskTitle: t.title,
+      details: 'تم إسناد هذه المهمة لك'
+    });
+  }
   showToast('تم إسناد المهمة للموظف', 'success');
   setTimeout(() => openEmployeeTasksModal(uid), 150);
 };
@@ -1875,8 +2246,17 @@ window.unassignTaskFromEmployee = async function(taskId, uid) {
   if (!canManageEmployee(uid)) return;
   const t = state.tasks.find(x => x.id === taskId);
   if (!t) return;
+  const wasAssigned = (t.assignees || []).includes(uid);
   const next = (t.assignees || []).filter(id => id !== uid);
   await updateDoc(pubDoc('tasks', taskId), { assignees: next });
+  if (wasAssigned) {
+    await createTaskNotification({
+      targetUserId: uid,
+      action: 'delete',
+      taskTitle: t.title,
+      details: 'تمت إزالة هذه المهمة من مهامك'
+    });
+  }
   showToast('تمت إزالة المهمة من الموظف', 'info');
   setTimeout(() => openEmployeeTasksModal(uid), 150);
 };
@@ -1899,6 +2279,12 @@ window.executeDeleteTaskFromEmpModal = async function(taskId, uid) {
   const t = state.tasks.find(x => x.id === taskId);
   if (!canManageEmployee(uid) || !canDeleteTask(t)) return;
   await deleteDoc(pubDoc('tasks', taskId));
+  await Promise.all((t.assignees || []).map(targetUserId => createTaskNotification({
+    targetUserId,
+    action: 'delete',
+    taskTitle: t.title,
+    details: 'تم حذف المهمة نهائياً من النظام'
+  })));
   showToast('تم حذف المهمة نهائياً', 'info');
   setTimeout(() => openEmployeeTasksModal(uid), 150);
 };
@@ -2053,6 +2439,7 @@ window.toggleUserActive = async function(uid, currentlyActive) {
 
 // ==================== 14. MODALS (TASK, NOTE, DEADLINE, DEPTS, EMPLOYEE, ASSIGN, PDF) ====================
 function openModal(title, htmlContent) {
+  state.isNotificationModalOpen = false;
   const box = document.getElementById('modal-content');
   box.innerHTML = `
     <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
@@ -2064,6 +2451,7 @@ function openModal(title, htmlContent) {
 }
 
 window.closeModal = function() {
+  state.isNotificationModalOpen = false;
   document.getElementById('modal-backdrop').classList.add('hidden');
 };
 
@@ -2232,12 +2620,22 @@ window.saveTaskForm = async function(e, taskId) {
   };
 
   if (taskId) {
+    const prevTask = state.tasks.find(x => x.id === taskId);
     await updateDoc(pubDoc('tasks', taskId), data);
+    if (prevTask) {
+      await notifyTaskChangeForEdit(prevTask, { ...prevTask, ...data });
+    }
     showToast('تم تحديث المهمة', 'success');
   } else {
     data.createdBy = state.currentUser.id;
     data.createdAt = Date.now();
     await addDoc(pubCol('tasks'), data);
+    await Promise.all((data.assignees || []).map(targetUserId => createTaskNotification({
+      targetUserId,
+      action: 'add',
+      taskTitle: data.title,
+      details: 'تمت إضافة مهمة جديدة وإسنادها لك'
+    })));
     showToast('تمت إضافة المهمة بنجاح', 'success');
   }
   closeModal();
@@ -2261,6 +2659,12 @@ window.executeDeleteTask = async function(taskId) {
   const t = state.tasks.find(x => x.id === taskId);
   if (!canDeleteTask(t)) return;
   await deleteDoc(pubDoc('tasks', taskId));
+  await Promise.all((t.assignees || []).map(targetUserId => createTaskNotification({
+    targetUserId,
+    action: 'delete',
+    taskTitle: t.title,
+    details: 'تم حذف المهمة نهائياً من النظام'
+  })));
   closeModal();
   showToast('تم حذف المهمة', 'info');
 };
@@ -2310,10 +2714,13 @@ window.openDeadlineModal = function(taskId) {
 window.saveDeadlineForm = async function(e, taskId) {
   e.preventDefault();
   const t = state.tasks.find(x => x.id === taskId);
+  if (!t) return;
+  const prevTask = { ...t };
   const d = document.getElementById('m-dl-date').value;
   const tm = document.getElementById('m-dl-time').value;
   const patch = t.type === 'once' ? { specificDate: d, cutoffTime: tm } : ((t.type === 'weekly' || t.type === 'monthly') ? { cutoffTime: tm } : { deadlineDate: d, deadlineTime: tm });
   await updateDoc(pubDoc('tasks', taskId), patch);
+  await notifyTaskChangeForEdit(prevTask, { ...prevTask, ...patch });
   closeModal();
   showToast('تم تحديث الموعد', 'success');
 };
@@ -2496,11 +2903,25 @@ window.openAssignTasksModal = function(uid) {
 window.saveAssignTasks = async function(e, uid) {
   e.preventDefault();
   const checkedIds = new Set(Array.from(document.querySelectorAll('input[name="assign-task-cb"]:checked')).map(c => c.value));
-  await Promise.all(state.tasks.map(t => {
+  const ops = [];
+  for (const t of state.tasks) {
     const cur = new Set(t.assignees || []);
-    if (checkedIds.has(t.id)) cur.add(uid); else cur.delete(uid);
-    return updateDoc(pubDoc('tasks', t.id), { assignees: Array.from(cur) });
-  }));
+    const wasAssigned = cur.has(uid);
+    const willBeAssigned = checkedIds.has(t.id);
+    if (wasAssigned === willBeAssigned) continue;
+    if (willBeAssigned) cur.add(uid); else cur.delete(uid);
+    ops.push(
+      updateDoc(pubDoc('tasks', t.id), { assignees: Array.from(cur) }).then(() =>
+        createTaskNotification({
+          targetUserId: uid,
+          action: willBeAssigned ? 'add' : 'delete',
+          taskTitle: t.title,
+          details: willBeAssigned ? 'تم إسناد هذه المهمة لك' : 'تمت إزالة هذه المهمة من مهامك'
+        })
+      )
+    );
+  }
+  await Promise.all(ops);
   closeModal();
   showToast('تم تحديث مهام الموظف', 'success');
 };

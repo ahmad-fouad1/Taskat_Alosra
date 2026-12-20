@@ -146,6 +146,24 @@
       </div>
     </div>
 
+    <div id="task-notif-banner" class="hidden swipeable-alert bg-medblue-600 text-white px-4 py-2.5 text-sm font-bold flex flex-wrap items-center justify-between gap-2 shadow-sm">
+      <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+        <span class="text-lg">🔔</span>
+        <div>
+          <span id="task-notif-banner-text">لديك تحديثات جديدة على المهام!</span>
+          <span class="block text-[10px] font-medium text-sky-100/90">اسحب الشريط يميناً أو يساراً لإخفاء التنبيه ↔️</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="openOverdueModal()" class="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold transition">
+          عرض التنبيهات
+        </button>
+        <button onclick="dismissTaskNotifBanner()" title="إخفاء التنبيه" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/30 text-white text-xs font-extrabold flex items-center justify-center transition">
+          ✕
+        </button>
+      </div>
+    </div>
+
     <!-- Header -->
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
       <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -171,7 +189,7 @@
         <!-- Header Actions -->
         <div class="flex flex-wrap items-center gap-2">
           <!-- Overdue Bell -->
-          <button onclick="openOverdueModal()" title="تنبيهات المهام المتأخرة"
+          <button onclick="openOverdueModal()" title="مركز التنبيهات"
             class="relative p-2.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 transition border border-slate-200">
             <span class="text-lg leading-none">🔔</span>
             <span id="header-overdue-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold flex items-center justify-center shadow">0</span>
