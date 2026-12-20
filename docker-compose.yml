@@ -40,7 +40,7 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
-    # Bound to loopback only; public HTTPS traffic enters via the Nginx reverse proxy (https://attend.alosratraining.online/)
+    # Bound to loopback only; public HTTPS traffic enters via the Nginx reverse proxy (https://taskat.alosratraining.online/)
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:80"
     networks:
